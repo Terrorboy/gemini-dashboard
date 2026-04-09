@@ -1,0 +1,35 @@
+{
+  "productName": "Gemini Dashboard",
+  "version": "1.0.0",
+  "identifier": "com.gemini.dashboard",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Gemini CLI Dashboard",
+        "width": 960,
+        "height": 900,
+        "minWidth": 600,
+        "minHeight": 480,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/icon.png"
+    ],
+    "resources": {
+      "../ws-server-bundle.js": "ws-server.js"
+    }
+  }
+}

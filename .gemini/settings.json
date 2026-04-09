@@ -1,0 +1,35 @@
+{
+  "hooksConfig": {
+    "enabled": true
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "name": "state-load", "command": "node ~/.gemini/gemini-state-hook.js load" }
+        ]
+      }
+    ],
+    "BeforeAgent": [
+      {
+        "hooks": [
+          { "type": "command", "name": "state-inject", "command": "node ~/.gemini/gemini-state-hook.js inject" }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          { "type": "command", "name": "state-save", "command": "node ~/.gemini/gemini-state-hook.js save" }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          { "type": "command", "name": "state-end", "command": "node ~/.gemini/gemini-state-hook.js end" }
+        ]
+      }
+    ]
+  }
+}

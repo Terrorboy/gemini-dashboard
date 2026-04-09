@@ -1,0 +1,15 @@
+{
+  "name": "gemini-ws-server",
+  "version": "1.0.0",
+  "description": "Gemini CLI 실시간 상태 WebSocket 서버",
+  "main": "server/ws-server.js",
+  "scripts": {
+    "start": "node server/ws-server.js",
+    "bundle": "npx esbuild server/ws-server.js --bundle --platform=node --outfile=tauri-app/ws-server-bundle.js",
+    "sync-ui": "cp dashboard.html tauri-app/dist/index.html",
+    "tauri": "npm run sync-ui && npm run bundle && cd tauri-app && npm run build"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

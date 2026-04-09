@@ -1,0 +1,17 @@
+# Node
+node_modules/
+npm-debug.log*
+
+# 런타임 상태 (자동 생성)
+.gemini/state.json
+
+# Tauri
+tauri-app/node_modules/
+tauri-app/src-tauri/target/
+tauri-app/ws-server-bundle.js
+
+# macOS
+.DS_Store
+
+# Claude Code
+.claude/

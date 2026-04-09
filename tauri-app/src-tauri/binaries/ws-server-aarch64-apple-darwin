@@ -1,0 +1,5 @@
+#!/bin/bash
+# ws-server 사이드카 래퍼
+# Node.js로 ws-server.js 실행
+DIR="$(cd "$(dirname "$0")" && pwd)"
+exec node "$DIR/../../../server/ws-server.js" "$@"

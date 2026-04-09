@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Gemini CLI — 실시간 대시보드</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #ffffff;
+    --bg2:      #f5f5f3;
+    --bg3:      #ebebea;
+    --text:     #1a1a18;
+    --text2:    #6b6b67;
+    --text3:    #9e9e99;
+    --border:   rgba(0,0,0,0.10);
+    --border2:  rgba(0,0,0,0.18);
+    --teal:     #1D9E75;
+    --teal-bg:  #E1F5EE;
+    --teal-txt: #0F6E56;
+    --blue:     #378ADD;
+    --blue-bg:  #E6F1FB;
+    --blue-txt: #185FA5;
+    --gray-bg:  #F1EFE8;
+    --gray-txt: #5F5E5A;
+    --radius:   8px;
+    --radius-lg:12px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:       #1c1c1a;
+      --bg2:      #252523;
+      --bg3:      #2e2e2b;
+      --text:     #e8e8e4;
+      --text2:    #9e9e99;
+      --text3:    #6b6b67;
+      --border:   rgba(255,255,255,0.09);
+      --border2:  rgba(255,255,255,0.16);
+      --teal-bg:  #085041;
+      --teal-txt: #9FE1CB;
+      --blue-bg:  #0C447C;
+      --blue-txt: #B5D4F4;
+      --gray-bg:  #444441;
+      --gray-txt: #D3D1C7;
+    }
+  }
+
+  body {
+    font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    background: var(--bg3);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  .shell {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 24px 16px;
+  }
+
+  /* Topbar */
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 20px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .topbar-left h1 { font-size: 16px; font-weight: 500; }
+  .topbar-left p  { font-size: 12px; color: var(--text3); margin-top: 3px; }
+
+  /* Status indicator */
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text2);
+    padding: 5px 10px;
+    border-radius: 20px;
+    border: 0.5px solid var(--border);
+    background: var(--bg);
+  }
+  .pulse {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--text3);
+    flex-shrink: 0;
+  }
+  .pulse.connected  { background: var(--teal); animation: blink 1.6s ease infinite; }
+  .pulse.connecting { background: #EF9F27; animation: blink 0.6s ease infinite; }
+  .pulse.error      { background: #E24B4A; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.25} }
+
+  /* Metrics */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  @media(max-width:600px){ .metrics { grid-template-columns: repeat(3,1fr); } }
+
+  .metric {
+    background: var(--bg2);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .metric-label { font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+  .metric-value { font-size: 24px; font-weight: 500; }
+  .metric-sub   { font-size: 10px; color: var(--text3); margin-top: 2px; }
+
+  /* Cards */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  @media(max-width:600px){ .grid2 { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--bg);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 16px 18px;
+  }
+  .card-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text2);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .card-label-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .count-badge {
+    font-size: 10px;
+    color: var(--text3);
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .clear-btn {
+    font-size: 10px;
+    color: var(--text3);
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: 0;
+    background: none;
+    border: 0.5px solid var(--border2);
+    border-radius: 4px;
+    padding: 1px 6px;
+    cursor: pointer;
+    line-height: 1.6;
+    transition: color .15s, border-color .15s;
+  }
+  .clear-btn:hover { color: var(--text); border-color: var(--text3); }
+
+  /* Scrollable list area */
+  .scroll-list {
+    height: 240px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border2) transparent;
+  }
+  .scroll-list::-webkit-scrollbar { width: 4px; }
+  .scroll-list::-webkit-scrollbar-track { background: transparent; }
+  .scroll-list::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  /* Rows */
+  .row {
+    padding: 8px 0;
+    border-bottom: 0.5px solid var(--border);
+    font-size: 13px;
+  }
+  .row:last-child { border-bottom: none; }
+
+  .proj-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .proj-name {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 13px; font-weight: 500;
+  }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+  }
+
+  .tag {
+    font-size: 10px; padding: 2px 7px;
+    border-radius: 4px; font-weight: 500; flex-shrink: 0;
+  }
+  .tag-active  { background: var(--blue-bg);  color: var(--blue-txt); }
+  .tag-working { background: #FEF3C7;         color: #92400E; }
+  .tag-done    { background: var(--teal-bg);  color: var(--teal-txt); }
+  @media (prefers-color-scheme: dark) {
+    .tag-working { background: #78350F; color: #FDE68A; }
+  }
+
+  .proj-desc  { font-size: 11px; color: var(--text3); padding-left: 14px; margin-top: 3px; }
+
+  /* Log items */
+  .log-item {
+    display: flex;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 0.5px solid var(--border);
+    font-size: 12px;
+    color: var(--text2);
+    line-height: 1.5;
+  }
+  .log-item:last-child { border-bottom: none; }
+  .log-time { font-size: 10px; color: var(--text3); flex-shrink: 0; padding-top: 2px; white-space: nowrap; }
+
+  /* Context items — clickable */
+  .ctx-item {
+    display: flex;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 0.5px solid var(--border);
+    font-size: 12px;
+    color: var(--text2);
+    line-height: 1.5;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: background .15s;
+  }
+  .ctx-item:last-child { border-bottom: none; }
+  .ctx-item:hover { background: var(--bg2); }
+  .ctx-num  { font-size: 10px; color: var(--text3); flex-shrink: 0; padding-top: 2px; }
+  .ctx-content { flex: 1; overflow: hidden; }
+  .ctx-prompt {
+    font-size: 11px;
+    color: var(--text);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 2px;
+  }
+  .ctx-text {
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    font-size: 12px;
+    color: var(--text2);
+  }
+  .ctx-time { font-size: 10px; color: var(--text3); flex-shrink: 0; padding-top: 2px; white-space: nowrap; }
+
+  .flash { animation: flashbg .7s ease; }
+  @keyframes flashbg {
+    0%   { background: var(--blue-bg); }
+    100% { background: transparent; }
+  }
+
+  .empty { font-size: 12px; color: var(--text3); padding: 12px 0; text-align: center; }
+
+  /* Modal */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.45);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-box {
+    background: var(--bg);
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius-lg);
+    max-width: 640px;
+    width: 100%;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px 12px;
+    border-bottom: 0.5px solid var(--border);
+    flex-shrink: 0;
+    background: var(--bg);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+  .modal-title {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text2);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .modal-body {
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.7;
+    word-break: break-word;
+    padding: 16px 18px 20px;
+    overflow-y: auto;
+    flex: 1;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border2) transparent;
+  }
+  .modal-body::-webkit-scrollbar { width: 4px; }
+  .modal-body::-webkit-scrollbar-track { background: transparent; }
+  .modal-body::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+  .modal-close {
+    background: none;
+    border: none;
+    font-size: 18px;
+    color: var(--text3);
+    cursor: pointer;
+    line-height: 1;
+    flex-shrink: 0;
+    padding: 0 0 0 12px;
+  }
+  .modal-close:hover { color: var(--text); }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="topbar">
+    <div class="topbar-left">
+      <h1>Gemini CLI — 실시간 대시보드</h1>
+      <p id="session-line">세션 정보 없음</p>
+    </div>
+    <div class="status-pill">
+      <div class="pulse" id="pulse"></div>
+      <span id="status-text">연결 안됨</span>
+    </div>
+  </div>
+
+  <div class="metrics">
+    <div class="metric">
+      <div class="metric-label">대기중</div>
+      <div class="metric-value" id="m-active">0</div>
+      <div class="metric-sub">projects</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">작업중</div>
+      <div class="metric-value" id="m-working">0</div>
+      <div class="metric-sub">projects</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">완료 작업</div>
+      <div class="metric-value" id="m-tasks">0</div>
+      <div class="metric-sub">누적 tasks</div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-label">
+        <div class="card-label-left">프로젝트 <span class="count-badge" id="proj-count"></span></div>
+      </div>
+      <div class="scroll-list" id="proj-list"><div class="empty">연결 대기 중...</div></div>
+    </div>
+    <div class="card">
+      <div class="card-label">
+        <div class="card-label-left">변경 로그 <span class="count-badge" id="log-count"></span></div>
+        <button class="clear-btn" onclick="clearLog()">지우기</button>
+      </div>
+      <div class="scroll-list" id="change-log"><div class="empty">이벤트 대기 중</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">
+      <div class="card-label-left">최근 컨텍스트</div>
+      <button class="clear-btn" onclick="clearCtx()">지우기</button>
+    </div>
+    <div class="scroll-list" id="ctx-list"><div class="empty">—</div></div>
+  </div>
+
+</div>
+
+<!-- 컨텍스트 전문 모달 -->
+<div class="modal-overlay" id="ctx-modal" onclick="closeModal(event)">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">컨텍스트 전문 <span id="modal-time" style="font-weight:400;color:var(--text3);text-transform:none;letter-spacing:0"></span></div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <button class="clear-btn" onclick="exportCtx('json')">JSON</button>
+        <button class="clear-btn" onclick="exportCtx('html')">HTML</button>
+        <button class="modal-close" onclick="document.getElementById('ctx-modal').classList.remove('open')">✕</button>
+      </div>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<script>
+let ws = null;
+let changeLog = [];
+let ctxData = [];
+let state = {};
+
+// ─── WebSocket ───────────────────────────────────────────────────────────────
+
+function setStatus(cls, text) {
+  const p = document.getElementById('pulse');
+  const s = document.getElementById('status-text');
+  p.className = 'pulse ' + cls;
+  s.textContent = text;
+}
+
+function reconnect() {
+  if (ws) { ws.onclose = null; ws.close(); }
+  setStatus('connecting', '연결 중...');
+
+  ws = new WebSocket('ws://localhost:4242');
+
+  ws.onopen = () => {
+    setStatus('connected', '실시간 연결됨');
+  };
+
+  ws.onmessage = (e) => {
+    try {
+      const msg = JSON.parse(e.data);
+      handleMessage(msg);
+    } catch {}
+  };
+
+  ws.onclose = () => {
+    setStatus('error', '연결 끊김');
+    setTimeout(reconnect, 5000);
+  };
+
+  ws.onerror = () => {
+    setStatus('error', '연결 실패');
+  };
+}
+
+// ─── 메시지 처리 ─────────────────────────────────────────────────────────────
+
+function handleMessage(msg) {
+  if (msg.type === 'snapshot' || msg.type === 'update') {
+    state = msg.state || state;
+    render(state);
+    if (msg.changes?.length) addChanges(msg.changes);
+  }
+}
+
+function fmtTime(d) {
+  return d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+// ─── 렌더링 ──────────────────────────────────────────────────────────────────
+
+function render(s) {
+  const projects = (s.projects || []).filter(p => ['working', 'active', 'done'].includes(p.status));
+  document.getElementById('m-working').textContent = projects.filter(p => p.status === 'working').length;
+  document.getElementById('m-active').textContent  = projects.filter(p => p.status === 'active').length;
+  document.getElementById('m-tasks').textContent   = (s.tasks || []).length;
+
+  const sid = s.sessionId ? s.sessionId.slice(0, 20) : '—';
+  const ts  = s.lastSessionAt
+    ? new Date(s.lastSessionAt).toLocaleString('ko-KR', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' })
+    : '—';
+  document.getElementById('session-line').textContent = `session: ${sid} · 시작 ${ts}`;
+
+  renderProjects(projects);
+  ctxData = [...(s.context || [])].reverse();
+  renderCtx();
+}
+
+function renderProjects(projects) {
+  document.getElementById('proj-count').textContent = projects.length ? `${projects.length}개` : '';
+  const el = document.getElementById('proj-list');
+  if (!projects.length) { el.innerHTML = '<div class="empty">프로젝트 없음</div>'; return; }
+
+  // 작업중 → 대기중 → 완료 순 정렬
+  const sorted = [...projects].sort((a, b) => {
+    const order = { working: 0, active: 1, done: 2 };
+    return (order[a.status] ?? 9) - (order[b.status] ?? 9);
+  });
+
+  el.innerHTML = sorted.map(p => {
+    const isWorking = p.status === 'working';
+    const isActive  = p.status === 'active';
+    const isDone    = p.status === 'done';
+    const dotColor  = isWorking ? '#F59E0B' : isActive ? '#378ADD' : '#1D9E75';
+    const tagCls    = isWorking ? 'tag-working' : isActive ? 'tag-active' : 'tag-done';
+    const tagTxt    = isWorking ? '작업중' : isActive ? '대기중' : '완료';
+
+    return `<div class="row">
+      <div class="proj-header">
+        <div class="proj-name">
+          <span class="dot" style="background:${dotColor}"></span>
+          ${p.name}
+        </div>
+        <span class="tag ${tagCls}">${tagTxt}</span>
+      </div>
+      ${p.desc ? `<div class="proj-desc">${p.desc}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function fmtCtxTime(item) {
+  const t = item?.time;
+  if (!t) return '';
+  const d = new Date(t);
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const da = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${mo}/${da} ${hh}:${mm}`;
+}
+
+function renderCtx() {
+  const el = document.getElementById('ctx-list');
+  if (!ctxData.length) { el.innerHTML = '<div class="empty">—</div>'; return; }
+  el.innerHTML = ctxData.map((c, i) => {
+    const text   = typeof c === 'string' ? c : (c.text || '');
+    const prompt = typeof c === 'object' && c.prompt ? c.prompt : '';
+    const ts     = fmtCtxTime(c);
+    return `
+    <div class="ctx-item" onclick="openModal(${i})">
+      <span class="ctx-num">${i + 1}.</span>
+      <div class="ctx-content">
+        ${prompt ? `<div class="ctx-prompt">Q. ${escHtml(prompt)}</div>` : ''}
+        <div class="ctx-text">${escHtml(text)}</div>
+      </div>
+      ${ts ? `<span class="ctx-time">${ts}</span>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function addChanges(changes) {
+  const now = fmtTime(new Date());
+  changes.forEach(c => changeLog.unshift({ time: now, msg: c.msg }));
+  if (changeLog.length > 30) changeLog = changeLog.slice(0, 30);
+  renderLog(changes.length);
+}
+
+function renderLog(newCount = 0) {
+  document.getElementById('log-count').textContent = changeLog.length ? `${changeLog.length}건` : '';
+  const el = document.getElementById('change-log');
+  if (!changeLog.length) { el.innerHTML = '<div class="empty">이벤트 대기 중</div>'; return; }
+  el.innerHTML = changeLog.map((c, i) => `
+    <div class="log-item ${i < newCount ? 'flash' : ''}">
+      <span class="log-time">${c.time}</span>
+      <span>${escHtml(c.msg)}</span>
+    </div>`).join('');
+}
+
+// ─── 지우기 ──────────────────────────────────────────────────────────────────
+
+function clearLog() {
+  changeLog = [];
+  renderLog();
+}
+
+function clearCtx() {
+  ctxData = [];
+  renderCtx();
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'clearCtx' }));
+}
+
+// ─── 모달 ────────────────────────────────────────────────────────────────────
+
+function renderMarkdown(text) {
+  return escHtml(text)
+    .replace(/^### (.+)$/gm,  '<strong style="font-size:12px;color:var(--text2)">$1</strong>')
+    .replace(/^## (.+)$/gm,   '<strong>$1</strong>')
+    .replace(/^# (.+)$/gm,    '<strong>$1</strong>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g,     '<em>$1</em>')
+    .replace(/\n/g,            '<br>');
+}
+
+function openModal(idx) {
+  currentModalIdx = idx;
+  const item   = ctxData[idx];
+  const full   = typeof item === 'string' ? item : (item?.full || item?.text || '');
+  const prompt = typeof item === 'object' ? (item?.prompt || '') : '';
+  const ts     = fmtCtxTime(item);
+  document.getElementById('modal-time').textContent = ts ? `· ${ts}` : '';
+  const promptHtml = prompt
+    ? `<div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:10px;padding-bottom:10px;border-bottom:0.5px solid var(--border)">Q. ${escHtml(prompt)}</div>`
+    : '';
+  const modalBody = document.getElementById('modal-body');
+  modalBody.innerHTML = promptHtml + renderMarkdown(full);
+  modalBody.scrollTop = 0;
+  document.getElementById('ctx-modal').classList.add('open');
+}
+
+function closeModal(e) {
+  if (e.target === document.getElementById('ctx-modal')) {
+    document.getElementById('ctx-modal').classList.remove('open');
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.getElementById('ctx-modal').classList.remove('open');
+});
+
+// ─── 내보내기 ─────────────────────────────────────────────────────────────────
+
+let currentModalIdx = -1;
+
+async function exportCtx(format) {
+  const item   = ctxData[currentModalIdx];
+  if (!item) return;
+  const prompt  = typeof item === 'object' ? (item.prompt || '') : '';
+  const full    = typeof item === 'string' ? item : (item.full || item.text || '');
+  const ts      = typeof item === 'object' ? (item.time || '') : '';
+  const dateStr = ts ? new Date(ts).toISOString().replace(/[:.]/g, '-').slice(0, 19) : 'export';
+
+  let filename, content;
+
+  if (format === 'json') {
+    filename = `context-${dateStr}.json`;
+    content  = JSON.stringify({ prompt, response: full, time: ts }, null, 2);
+  } else {
+    filename = `context-${dateStr}.html`;
+    content  = `<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>컨텍스트 ${ts ? new Date(ts).toLocaleString('ko-KR') : ''}</title>
+<style>
+  body { font-family: -apple-system, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 20px; color: #1a1a18; line-height: 1.7; }
+  .meta { font-size: 12px; color: #9e9e99; margin-bottom: 24px; }
+  .question { background: #f5f5f3; border-radius: 8px; padding: 14px 18px; margin-bottom: 20px; font-size: 14px; font-weight: 600; }
+  .question::before { content: "Q. "; color: #378ADD; }
+  .answer { font-size: 14px; }
+  strong { font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="meta">내보내기 일시: ${ts ? new Date(ts).toLocaleString('ko-KR') : '—'}</div>
+  ${prompt ? `<div class="question">${escHtml(prompt)}</div>` : ''}
+  <div class="answer">${renderMarkdown(full)}</div>
+</body>
+</html>`;
+  }
+
+  // Tauri 환경: 네이티브 저장 다이얼로그
+  if (window.__TAURI_INTERNALS__) {
+    try {
+      await window.__TAURI__.core.invoke('save_file', { defaultName: filename, content });
+    } catch (e) { console.error('save_file 실패:', e); }
+    return;
+  }
+  // 브라우저 fallback
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: format === 'json' ? 'application/json' : 'text/html' }));
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ─── 유틸 ────────────────────────────────────────────────────────────────────
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ─── 시작 ────────────────────────────────────────────────────────────────────
+reconnect();
+</script>
+</body>
+</html>
